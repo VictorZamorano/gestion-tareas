@@ -23,6 +23,7 @@ from .serializers import (
     UsuarioPerfilSerializer,
     AdminUsuarioListSerializer,
 )
+from .services.urgencia import clasificar_urgencia
 
 User = get_user_model()
 
@@ -168,7 +169,14 @@ def lista_crear_tareas(request):
 
         serializer = TareaSerializer(data=datos)
         if serializer.is_valid():
-            serializer.save(usuario=usuario_destino)
+            # La urgencia se estima una sola vez, al crear la tarea.
+            resultado_urgencia = clasificar_urgencia(
+                serializer.validated_data.get('titulo', '')
+            )
+            serializer.save(
+                usuario=usuario_destino,
+                **resultado_urgencia,
+            )
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

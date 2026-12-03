@@ -75,10 +75,14 @@ class TareaSerializer(serializers.ModelSerializer):
         model = Tarea
         fields = [
             'id', 'titulo', 'descripcion', 'completada',
+            'urgencia', 'urgencia_motivo', 'urgencia_origen',
             'usuario_id', 'usuario_username',
             'fecha_creacion', 'fecha_actualizacion',
         ]
-        read_only_fields = ['id', 'fecha_creacion', 'fecha_actualizacion']
+        read_only_fields = [
+            'id', 'urgencia', 'urgencia_motivo', 'urgencia_origen',
+            'fecha_creacion', 'fecha_actualizacion',
+        ]
 
 # Serializador para que el administrador pueda modificar roles o desactivar usuarios
 class AdminUsuarioUpdateSerializer(serializers.ModelSerializer):

@@ -1,6 +1,6 @@
 # Gestor de tareas
 
-## Iniciarlizar
+## Inicializar
 Haz uso del comando para crear el entorno con python.
 
     python -m venv venv
@@ -14,8 +14,50 @@ Aplica las migraciones de la base de datos e inicia el servidor de desarrollo:
     python manage.py migrate
     python manage.py runserver
 
+### Clasificación de urgencia con IA (Gemini)
+
+Al crear una tarea, el backend consulta a Gemini y guarda una urgencia
+(`alta`, `media` o `baja`) junto con un motivo breve. La clave **no** se
+guarda en el repositorio: se lee de un archivo `.env` local o de una
+variable de entorno.
+
+1. Copiá el archivo de ejemplo:
+
+    Copy-Item .env.example .env
+
+2. Abrí `.env` y completá tu clave:
+
+    GEMINI_API_KEY=tu_clave_de_google_ai_studio
+    GEMINI_MODEL=gemini-2.5-flash
+
+3. Iniciá el servidor normalmente:
+
+    python manage.py runserver
+
+`python-dotenv` carga `.env` al iniciar Django. El archivo `.env` está en
+`.gitignore`; el archivo de ejemplo `.env.example` sí se puede compartir.
+
+También podés definir la variable directamente en la terminal, sin usar
+`.env`:
+
+    $env:GEMINI_API_KEY = "tu_clave"
+    python manage.py runserver
+
+Variables opcionales en `.env`:
+
+    GEMINI_MODEL=gemini-2.5-flash
+    GEMINI_TIMEOUT_MS=10000
+
+Si no hay clave, si Gemini falla o si devuelve una respuesta inválida, la
+tarea se crea igual con una clasificación de respaldo por palabras clave.
+La urgencia solo se calcula al crear la tarea; editar el título no la vuelve
+a clasificar.
 
 ## Pruebas y Uso
+Ejecuta las pruebas automatizadas con:
+
+    python manage.py test
+
 Una vez que el servidor esté activo, puedes acceder a la interfaz web en tu navegador:
 
     http://localhost:8000/

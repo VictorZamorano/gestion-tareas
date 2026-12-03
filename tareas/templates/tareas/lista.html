@@ -118,9 +118,12 @@
               class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none"
             ></select>
           </div>
+          <p class="text-xs text-slate-400">
+            La urgencia se estima automáticamente al crear la tarea.
+          </p>
           <button
             type="submit"
-            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg transition"
+            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg transition disabled:opacity-60 disabled:cursor-not-allowed"
           >
             Agregar Tarea
           </button>
@@ -156,6 +159,13 @@
         celda.textContent = texto;
         return celda;
       }
+
+      // Colores del badge de urgencia estimada.
+      const ESTILOS_URGENCIA = {
+        alta: "bg-red-100 text-red-700",
+        media: "bg-amber-100 text-amber-700",
+        baja: "bg-emerald-100 text-emerald-700",
+      };
 
       // ID del usuario logueado, para identificar su propia fila en el panel admin.
       let currentUserId = null;
@@ -389,11 +399,31 @@
             textoTitulo.textContent = tarea.titulo;
             titulo.appendChild(textoTitulo);
 
+            const urgencia = document.createElement("span");
+            urgencia.className = `ml-2 align-middle text-xs font-bold px-2 py-0.5 rounded ${
+              ESTILOS_URGENCIA[tarea.urgencia] || "bg-slate-100 text-slate-600"
+            }`;
+            urgencia.textContent = (tarea.urgencia || "media").toUpperCase();
+            urgencia.title =
+              tarea.urgencia_motivo || "Urgencia estimada al crear la tarea";
+            titulo.appendChild(urgencia);
+
             const descripcion = document.createElement("div");
             descripcion.className = "text-sm text-slate-500";
             descripcion.textContent = tarea.descripcion || "Sin descripción";
 
             info.append(titulo, descripcion);
+
+            if (tarea.urgencia_motivo) {
+              const motivo = document.createElement("div");
+              motivo.className = "text-xs text-slate-400 italic";
+              motivo.textContent = `Urgencia ${
+                tarea.urgencia_origen === "ia"
+                  ? "estimada por IA"
+                  : "estimada por reglas"
+              }: ${tarea.urgencia_motivo}`;
+              info.appendChild(motivo);
+            }
 
             // El administrador ve el propietario de cada tarea.
             if (esAdmin) {
@@ -455,35 +485,51 @@
         .getElementById("form-crear")
         .addEventListener("submit", async (e) => {
           e.preventDefault();
-          const titulo = document.getElementById("titulo").value;
-          const descripcion = document.getElementById("descripcion").value;
 
-          const datos = { titulo, descripcion };
+          const boton = e.currentTarget.querySelector('button[type="submit"]');
+          const textoBoton = boton.textContent;
+          boton.disabled = true;
+          boton.textContent = "Analizando urgencia...";
 
-          // Solo el administrador puede asignar la tarea a otro usuario.
-          if (esAdmin) {
-            const usuarioId = document.getElementById("usuario-tarea").value;
-            if (usuarioId) datos.usuario_id = Number(usuarioId);
-          }
+          try {
+            const titulo = document.getElementById("titulo").value;
+            const descripcion = document.getElementById("descripcion").value;
 
-          const response = await api.apiFetch("/api/tareas/", {
-            method: "POST",
-            body: JSON.stringify(datos),
-          });
+            const datos = { titulo, descripcion };
 
-          if (response.ok) {
-            // Limpiamos solo los textos: mantenemos el usuario seleccionado
-            // para poder crear varias tareas seguidas para la misma persona.
-            document.getElementById("titulo").value = "";
-            document.getElementById("descripcion").value = "";
-            cargarTareas();
-          } else {
-            const errData = await response.json().catch(() => ({}));
+            // Solo el administrador puede asignar la tarea a otro usuario.
+            if (esAdmin) {
+              const usuarioId = document.getElementById("usuario-tarea").value;
+              if (usuarioId) datos.usuario_id = Number(usuarioId);
+            }
+
+            const response = await api.apiFetch("/api/tareas/", {
+              method: "POST",
+              body: JSON.stringify(datos),
+            });
+
+            if (response.ok) {
+              // Limpiamos solo los textos: mantenemos el usuario seleccionado
+              // para poder crear varias tareas seguidas para la misma persona.
+              document.getElementById("titulo").value = "";
+              document.getElementById("descripcion").value = "";
+              cargarTareas();
+            } else {
+              const errData = await response.json().catch(() => ({}));
+              alert(
+                errData.titulo?.[0] ||
+                  errData.usuario_id?.[0] ||
+                  "Error al crear la tarea.",
+              );
+            }
+          } catch (error) {
+            console.error("Error al crear la tarea:", error);
             alert(
-              errData.titulo?.[0] ||
-                errData.usuario_id?.[0] ||
-                "Error al crear la tarea.",
+              "No se pudo crear la tarea. Revisá la conexión e intentá de nuevo.",
             );
+          } finally {
+            boton.disabled = false;
+            boton.textContent = textoBoton;
           }
         });
 

@@ -10,11 +10,18 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Carga las variables locales de desarrollo desde .env (si existe).
+# Las variables reales del entorno tienen prioridad sobre el archivo.
+load_dotenv(BASE_DIR / '.env')
 
 
 # Quick-start development settings - unsuitable for production
@@ -154,3 +161,9 @@ AUTH_USER_MODEL = 'tareas.Usuario'
 LOGIN_URL = '/'
 LOGIN_REDIRECT_URL = '/tareas/'
 LOGOUT_REDIRECT_URL = '/'
+
+# Inteligencia artificial (Gemini)
+# La clave se lee de una variable de entorno para no guardarla en el repositorio.
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
+GEMINI_TIMEOUT_MS = int(os.environ.get('GEMINI_TIMEOUT_MS', '10000'))

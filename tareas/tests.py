@@ -1,15 +1,20 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import Tarea
+from .services.urgencia import clasificar_urgencia
 
 User = get_user_model()
 
 PASSWORD = 'ClaveSegura123!'
 
 
+@override_settings(GEMINI_API_KEY='')
 class GestionTareasAdminTests(APITestCase):
     """Pruebas del listado de usuarios y de la asignación de tareas."""
 
@@ -239,3 +244,98 @@ class GestionTareasAdminTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         tarea.refresh_from_db()
         self.assertEqual(tarea.usuario, self.juan)
+
+    # --- Clasificación automática de urgencia al crear ---
+
+    @patch('tareas.views.clasificar_urgencia')
+    def test_crear_tarea_guarda_urgencia_clasificada_por_ia(self, mock_clasificar):
+        mock_clasificar.return_value = {
+            'urgencia': 'alta',
+            'urgencia_motivo': 'Entrega para hoy.',
+            'urgencia_origen': 'ia',
+        }
+        self.autenticar(self.juan)
+
+        response = self.client.post(
+            '/api/tareas/',
+            {'titulo': 'Entregar informe hoy'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['urgencia'], 'alta')
+        self.assertEqual(response.data['urgencia_motivo'], 'Entrega para hoy.')
+        self.assertEqual(response.data['urgencia_origen'], 'ia')
+        mock_clasificar.assert_called_once_with('Entregar informe hoy')
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_crear_tarea_sin_clave_usa_reglas(self):
+        self.autenticar(self.juan)
+
+        response = self.client.post(
+            '/api/tareas/',
+            {'titulo': 'Rendir examen mañana'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['urgencia'], 'alta')
+        self.assertEqual(response.data['urgencia_origen'], 'regla')
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_cliente_no_puede_forzar_urgencia(self):
+        self.autenticar(self.juan)
+
+        response = self.client.post(
+            '/api/tareas/',
+            {
+                'titulo': 'Ordenar escritorio',
+                'urgencia': 'alta',
+                'urgencia_motivo': 'Valor inventado por el cliente',
+                'urgencia_origen': 'ia',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['urgencia'], 'baja')
+        self.assertEqual(response.data['urgencia_origen'], 'regla')
+
+    @override_settings(GEMINI_API_KEY='clave-de-prueba')
+    @patch('tareas.services.urgencia._llamar_gemini')
+    def test_servicio_usa_respaldo_si_gemini_falla(self, mock_llamar):
+        mock_llamar.side_effect = RuntimeError('sin conexión')
+
+        resultado = clasificar_urgencia('Ordenar escritorio')
+
+        self.assertEqual(resultado['urgencia'], 'baja')
+        self.assertEqual(resultado['urgencia_origen'], 'regla')
+
+    @override_settings(GEMINI_API_KEY='clave-de-prueba')
+    @patch('tareas.services.urgencia._llamar_gemini')
+    def test_servicio_rechaza_urgencia_invalida(self, mock_llamar):
+        mock_llamar.return_value = {
+            'urgencia': 'crítica',
+            'motivo': 'Valor fuera del conjunto permitido.',
+        }
+
+        resultado = clasificar_urgencia('Ordenar escritorio')
+
+        self.assertEqual(resultado['urgencia'], 'baja')
+        self.assertEqual(resultado['urgencia_origen'], 'regla')
+
+    @patch('tareas.views.clasificar_urgencia')
+    def test_editar_titulo_no_reclasifica(self, mock_clasificar):
+        tarea = Tarea.objects.create(titulo='Original', usuario=self.juan)
+        self.autenticar(self.juan)
+
+        response = self.client.patch(
+            f'/api/tareas/{tarea.id}/',
+            {'titulo': 'Nuevo examen urgente'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        mock_clasificar.assert_not_called()
+        tarea.refresh_from_db()
+        self.assertEqual(tarea.urgencia, 'media')

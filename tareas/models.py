@@ -41,6 +41,32 @@ class Tarea(models.Model):
   completada = models.BooleanField(
       default=False, help_text='Estado de finalización de la tarea.'
   )
+
+  URGENCIAS = (
+      ('alta', 'Alta'),
+      ('media', 'Media'),
+      ('baja', 'Baja'),
+  )
+
+  urgencia = models.CharField(
+      max_length=10,
+      choices=URGENCIAS,
+      default='media',
+      help_text='Urgencia estimada automáticamente al crear la tarea.',
+  )
+  urgencia_motivo = models.CharField(
+      max_length=200,
+      blank=True,
+      default='',
+      help_text='Explicación breve de la urgencia estimada.',
+  )
+  urgencia_origen = models.CharField(
+      max_length=10,
+      blank=True,
+      default='',
+      help_text='Origen de la clasificación: ia o regla.',
+  )
+
   usuario = models.ForeignKey(
       Usuario,
       on_delete=models.CASCADE,
