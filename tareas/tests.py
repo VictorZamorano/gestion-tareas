@@ -339,3 +339,72 @@ class GestionTareasAdminTests(APITestCase):
         mock_clasificar.assert_not_called()
         tarea.refresh_from_db()
         self.assertEqual(tarea.urgencia, 'media')
+
+
+@override_settings(GEMINI_API_KEY='')
+class AutenticacionTests(APITestCase):
+    """Pruebas del ciclo de vida de los tokens JWT."""
+
+    def setUp(self):
+        self.usuario = User.objects.create_user(
+            username='auth_test',
+            email='auth_test@example.com',
+            password=PASSWORD,
+            rol='usuario',
+        )
+
+    def _login(self):
+        return self.client.post(
+            '/api/login/',
+            {'username': 'auth_test', 'password': PASSWORD},
+            format='json',
+        )
+
+    def test_login_valido_devuelve_tokens_y_usuario(self):
+        response = self._login()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response.data)
+        self.assertIn('refresh', response.data)
+        self.assertEqual(response.data['usuario']['username'], 'auth_test')
+        self.assertEqual(response.data['usuario']['rol'], 'usuario')
+
+    def test_login_invalido_devuelve_401(self):
+        response = self.client.post(
+            '/api/login/',
+            {'username': 'auth_test', 'password': 'clave-incorrecta'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_refresh_token_renueva_access(self):
+        login = self._login()
+
+        response = self.client.post(
+            '/api/token/refresh/',
+            {'refresh': login.data['refresh']},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response.data)
+        self.assertNotEqual(response.data['access'], login.data['access'])
+
+    def test_logout_invalida_refresh_token(self):
+        login = self._login()
+        refresh = login.data['refresh']
+
+        logout = self.client.post(
+            '/api/logout/',
+            {'refresh': refresh},
+            format='json',
+        )
+        self.assertEqual(logout.status_code, status.HTTP_200_OK)
+
+        response = self.client.post(
+            '/api/token/refresh/',
+            {'refresh': refresh},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
